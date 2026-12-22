@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Šachový trenér</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262421">
+<meta name="description" content="Rozbor poslední dohrané partie z Chess.com přímo v telefonu.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+  :root {
+    --bg: #1b1a18; --panel: #262421; --line: #3a3733; --text: #eeeeee; --muted: #9a9a9a;
+    --accent: #769656; --red: #ef5350; --blue: #42a5f5; --green: #7cb342;
+    --light: #eeeed2; --dark: #769656; --light-hl: #f6f669; --dark-hl: #baca2b;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: radial-gradient(circle at top, #2c2a27, var(--bg) 60%) fixed;
+    color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header { padding: 16px 14px 4px; max-width: 980px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  main { max-width: 980px; margin: 0 auto; padding: 8px 12px 28px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .form { display: grid; gap: 10px; }
+  label { display: grid; gap: 4px; color: var(--muted); font-size: .85rem; }
+  input, select {
+    font: inherit; font-size: 16px; /* 16 px, ať iPhone nepřibližuje */
+    padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
+    background: #1f1d1b; color: var(--text); width: 100%;
+  }
+  button {
+    font: inherit; font-weight: 600; min-height: 44px; border-radius: 10px; border: 0;
+    background: var(--accent); color: white; padding: 0 14px; cursor: pointer;
+  }
+  button:disabled { opacity: .5; }
+  button.secondary { background: #3d3a37; font-weight: 500; font-size: .9rem; padding: 0 6px; }
+  #status { min-height: 1.4em; color: var(--muted); font-size: .92rem; }
+  .bar { height: 6px; border-radius: 3px; background: #1f1d1b; overflow: hidden; }
+  #barfill { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  #result { display: grid; gap: 12px; margin-top: 12px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "summary" "board" "graph" "moves"; }
+  #result[hidden] { display: none; }
+  #summary { grid-area: summary; }
+  #summary div + div { margin-top: 2px; }
+  .boardblock { grid-area: board; display: grid; gap: 10px; align-content: start; }
+  #graphcard { grid-area: graph; padding: 8px; }
+  #moves { grid-area: moves; }
+  @media (min-width: 900px) {
+    #result { grid-template-columns: minmax(0, 500px) 1fr;
+      grid-template-areas: "board summary" "board graph" "board moves"; align-items: start; }
+    #moves { max-height: 340px; }
+  }
+  #boardwrap { position: relative; width: 100%; max-width: 560px; margin: 0 auto; border-radius: 6px; overflow: hidden; touch-action: manipulation; }
+  #board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; }
+  .sq { position: relative; background: var(--light); }
+  .sq.dark { background: var(--dark); }
+  .sq.hl { background: var(--light-hl); }
+  .sq.dark.hl { background: var(--dark-hl); }
+  .piece { position: absolute; inset: 0; background-size: 92%; background-position: center; background-repeat: no-repeat; }
+  .coord { position: absolute; font-size: 10px; line-height: 1; color: #6b7a55; font-weight: 700; z-index: 1; }
+  .coord.r { top: 3px; left: 3px; } .coord.f { bottom: 2px; right: 3px; }
+  .sq.dark .coord { color: #e4e4c8; }
+  #arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #comment p { margin: 0; } #comment p + p { margin-top: 6px; }
+  #comment .head { font-weight: 700; }
+  #comment .red { color: #ff8a80; } #comment .blue { color: #82b1ff; }
+  #nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #graph { width: 100%; height: 90px; display: block; touch-action: manipulation; cursor: pointer; }
+  .hint { color: var(--muted); font-size: .75rem; text-align: center; margin: 4px 0 0; }
+  #moves { list-style: none; margin: 0; padding: 0; overflow-y: auto; max-height: 42vh; position: relative;
+    background: #1f1d1b; border: 1px solid var(--line); border-radius: 12px; }
+  #moves li { display: grid; grid-template-columns: 4.6em 3.4em 1fr 2.2em; padding: 9px 12px; cursor: pointer;
+    font-family: ui-monospace, Consolas, monospace; font-size: .95rem; color: #ddd; border-bottom: 1px solid #2a2825; }
+  #moves li.opp { color: #8a8a8a; }
+  #moves li.good { color: var(--green); }
+  #moves li.sel { background: #3d6fb5; color: white; }
+  footer { max-width: 980px; margin: 0 auto; padding: 0 14px 24px; color: var(--muted); font-size: .75rem; }
+  footer a { color: #9ab; }
+</style>
+</head>
+<body>
+<header><h1>♞ Šachový trenér</h1></header>
+<main>
+  <section class="card form">
+    <label>Jméno na Chess.com
+      <input id="name" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    </label>
+    <label>Rychlost rozboru
+      <select id="depth">
+        <option value="9">Rychlý</option>
+        <option value="11" selected>Normální</option>
+        <option value="13">Důkladný (pomalejší)</option>
+      </select>
+    </label>
+    <button id="run">Rozebrat poslední partii</button>
+    <div id="status"></div>
+    <div class="bar"><div id="barfill"></div></div>
+  </section>
+
+  <section id="result" hidden>
+    <div id="summary" class="card"></div>
+    <div class="boardblock">
+      <div id="boardwrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
+      <div id="comment" class="card"></div>
+      <div id="nav">
+        <button class="secondary" id="prevMistake">◀◀ Chyba</button>
+        <button class="secondary" id="prev">◀ Tah</button>
+        <button class="secondary" id="next">Tah ▶</button>
+        <button class="secondary" id="nextMistake">Chyba ▶▶</button>
+      </div>
+    </div>
+    <div id="graphcard" class="card">
+      <svg id="graph"></svg>
+      <p class="hint">Nahoře máš výhodu ty, dole soupeř. Klepnutím skočíš na tah.</p>
+    </div>
+    <ul id="moves"></ul>
+  </section>
+  <noscript>Aplikace potřebuje zapnutý JavaScript.</noscript>
+</main>
+<footer>
+  Rozbor dělá Stockfish 19 přímo ve tvém zařízení, nic se nikam neposílá. Partie se stahují z veřejného
+  archivu Chess.com až po dohrání. Program je pod licencí GPL-3, viz soubor LICENSE.
+  Figurky: sada cburnett.
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
